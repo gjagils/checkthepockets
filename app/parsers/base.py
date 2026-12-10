@@ -14,6 +14,9 @@ class ParsedTransaction:
     counterparty_iban: str | None = None
     balance_after: Decimal | None = None
     external_id: str | None = None  # bron-eigen id (bv. bunq-betaling); maakt identieke boekingen uniek
+    # Id van de bank dat kan verschuiven (Enable Banking entry_reference). Telt bewust niet mee in
+    # import_hash; zie import_service.store_bank_transactions.
+    bank_reference: str | None = None
 
     @property
     def import_hash(self) -> str:

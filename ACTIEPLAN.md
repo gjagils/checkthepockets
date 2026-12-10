@@ -105,6 +105,7 @@ criteria en overdracht. Neem nooit impliciet alle geplande acties in uitvoering.
 | ACT-58 | P2 | Afgerond | — | [Categoriesuggesties bij transacties met weinig AI-calls](#act-58) |
 | ACT-59 | P2 | Afgerond | ACT-57 | [Vaste spaarstortingen automatisch categoriseren](#act-59) |
 | ACT-60 | P2 | Review | ACT-58 | [Categoriseren per tegenpartij, met regel in één klik](#act-60) |
+| ACT-61 | P2 | Review | ACT-42 | [Banksync zonder dubbele of weggevallen boekingen](#act-61) |
 
 ## Beschrijving en acceptatiecriteria
 
@@ -621,6 +622,19 @@ commit `339a4d8`; controleer ze bij het oppakken.
 - **Klaar wanneer:** Templates vergelijken booleans niet meer met `1`; nieuwe code heeft typed modellen; autogenerate blijft leeg na de migratie.
 - **Validatie:** Volledige suite, PostgreSQL-CI met up/down/up, productievalidatie na uitrol.
 
+<a id="act-61"></a>
+
+### ACT-61 — Banksync zonder dubbele of weggevallen boekingen
+
+- **Aanleiding (gebruiker, 2026-12-10):** de Enable Banking-changelog van november 2026 waarschuwt dat `entry_reference` kan veranderen als een bank een geboekte transactie corrigeert, en adviseert: geboekte transacties op `entry_reference` matchen, bij geen match op bedrag en overige details vergelijken, pending als voorlopig behandelen. De sync gebruikte `entry_reference` niet en herkende alleen op een hash van datum, bedrag, omschrijving en tegenpartij. Gevolg: twee echte identieke boekingen op één dag werden als één opgeslagen, een door de bank gecorrigeerde boeking kwam er dubbel in, en pending boekingen werden als definitief geïmporteerd.
+- **Gedrag:** `import_service.store_bank_transactions` (alleen de Enable Banking-sync; bunq en CSV blijven op `store_parsed_transactions`) verwerkt een opgehaalde reeks in vier stappen: (1) zelfde referentie en zelfde inhoud is bekend; (2) zelfde inhoud, geteld per inhoud, is bekend en de opgeslagen rij neemt de referentie over; (3) zelfde referentie en bedrag maar andere inhoud is een correctie door de bank en wordt overgeslagen; (4) de rest is nieuw. Inhoud gaat vóór referentie, omdat een door Enable Banking gegenereerde referentie (boekdatum plus positie in de dag) naar een andere boeking kan verschuiven. De tweede en volgende identieke boeking krijgen een `import_hash` op inhoud plus volgnummer. Identieke items zonder eigen referentie tellen als één, zoals voorheen.
+- **Pending:** `map_eb_transactions` slaat de statussen `PDNG`, `HOLD`, `SCHD`, `RJCT` en `CNCL` over; `BOOK`, `OTHR` en een ontbrekende status tellen als geboekt.
+- **Schema:** migratie 073 voegt `transactions.bank_reference` toe (sha256 van de referentie, nullable) met een gewone index op `(account_id, bank_reference)`. Bewust niet uniek: referenties kunnen verschuiven.
+- **Beperkingen:** een gecorrigeerde boeking wordt niet bijgewerkt, alleen niet opnieuw opgeslagen. Wijzigt de bank zowel de referentie als de inhoud (gegenereerde referentie plus een andere boekdatum), dan ontstaat nog steeds een tweede rij. Bestaande dubbelen in de database worden niet opgeruimd. Niet aangepast: `transactions_extended_history` (weglaten betekent ongewijzigd gedrag).
+- **Gevolg bij uitrol:** de eerste sync kan oudere boekingen toevoegen die eerder met een identieke boeking samenvielen, voor zover de bank ze nog teruggeeft. Het aantal staat per rekening in de log ("identieke boeking(en) apart opgeslagen").
+- **Klaar wanneer:** een tweede sync van dezelfde gegevens niets toevoegt; twee identieke boekingen met eigen referentie beide bewaard blijven; een verschoven referentie geen boeking verbergt of verdubbelt; een pending boeking pas na boeken en dan één keer binnenkomt.
+- **Validatie:** `tests/test_bank_sync_dedup.py` en de bestaande sync-tests. Productie: log van de eerste nachtelijke sync na uitrol nalezen op aantallen.
+
 <a id="act-60"></a>
 
 ### ACT-60 — Categoriseren per tegenpartij, met regel in één klik
@@ -712,6 +726,7 @@ Gemerged en gedeployed: ACT-36 [#221](https://github.com/gjagils/checkthepockets
 | 2026-09-23 | Vermogensprognose per persoon, kleuren t.o.v. plan 1/1 (ACT-28) | Vervangt de handmatige kopie in de spreadsheet; bouwt voort op Portfolio en spaarplanner |
 | 2026-09-23 | Gebruiker vraagt alle openstaande acties af te werken; ACT-22 en ACT-23 naar Gereed | Uitvoering blijft één actie tegelijk met budgetcontrole; ACT-08-rotatie, ACT-15-restoreproef en ACT-25-accountonderzoek vragen toegang of handelingen van de gebruiker |
 | 2026-10-14 | Review-acties vrijgegeven: fase 1 (ACT-32 t/m 35) met doorlopende mergetoestemming zodra CI groen is; fase 2 (ACT-36 t/m 40) vrijgegeven | Fase 3 en 4 (structuur, front-end) per PR of per fase opnieuw vragen. Statusregistratie na merge gebundeld in een docs-PR per fase |
+| 2026-12-10 | Enable Banking: pending boekingen worden pas geïmporteerd als de bank ze geboekt heeft (ACT-61) | Datum en tekst van een pending boeking kunnen nog wijzigen en gaven dubbelen; gevolg is dat een betaling later zichtbaar wordt |
 
 ## Uitvoeringslog
 
@@ -766,3 +781,4 @@ Voeg per afgeronde actie of overdracht een regel toe. Git bevat de volledige his
 | 2026-10-28 | ACT-60 | Transacties in een groep uit te vinken vóór toewijzen | Claude Code; 717 passed, 10 skipped (lokaal Python 3.14); branch `claude/act-60-deselecteren`; PR-CI open |
 | 2026-10-28 | ACT-60 | Uitgevinkte transactie in een groep direct een andere categorie geven | Claude Code; 718 passed, 10 skipped (lokaal Python 3.14); branch `claude/act-60-andere-categorie`; PR-CI open |
 | 2026-10-28 | ACT-60 | Productiefout bij Toewijzen (`SSL connection has been closed unexpectedly` naar Neon, midden in het verzoek): toewijzen berekent geen suggesties meer, zodat het verzoek niet meer alle gecategoriseerde transacties ontsleutelt | Claude Code; 719 passed, 10 skipped (lokaal Python 3.14); branch `claude/act-60-groepen-sneller`; PR-CI open |
+| 2026-12-10 | ACT-61 | Banksync herkent boekingen op inhoud (geteld) en `entry_reference`, slaat pending over; migratie 073; status Review | Claude Code; budget bij start (usage-weergave app, 2026-12-10): 5-uurslimiet 5% gebruikt, week 24%, week Fable 46%; 737 passed, 10 skipped (lokaal Python 3.14, afwijkend van de 3.12-locks; nulmeting 719 passed); migratie lokaal niet gedraaid (SQLite kan eerdere migraties niet), PostgreSQL-CI open; branch `claude/enable-banking-changelog-review-fdb2ff` |

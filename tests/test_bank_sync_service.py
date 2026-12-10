@@ -92,7 +92,7 @@ def test_one_failing_account_leaves_the_other_intact_and_sets_error_status(db, w
 def test_unexpected_exception_in_one_account_is_isolated_by_a_savepoint(db, world, monkeypatch):
     user, conn = world
     _fake_transactions(monkeypatch, {"uid-a": [_raw(1, "10.00")], "uid-b": [_raw(3, "7.00", "Bakker", "p3")]})
-    real = bank_sync.store_parsed_transactions
+    real = bank_sync.store_bank_transactions
     calls = []
 
     def flaky(db_, account, parsed, rules, batch_id):
@@ -101,7 +101,7 @@ def test_unexpected_exception_in_one_account_is_isolated_by_a_savepoint(db, worl
             raise RuntimeError("database hapert")
         return real(db_, account, parsed, rules, batch_id)
 
-    monkeypatch.setattr(bank_sync, "store_parsed_transactions", flaky)
+    monkeypatch.setattr(bank_sync, "store_bank_transactions", flaky)
     _sync_all_bank_connections()
     db.expire_all()
     assert calls == ["uid-a", "uid-b"]

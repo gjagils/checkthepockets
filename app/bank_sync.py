@@ -7,7 +7,9 @@ fields, and one failing account rolled back everything. Now both call `sync_acco
 
 * accounts are matched on external_uid first and on the normalised IBAN second (reauthorisation);
 * every sync creates an ImportBatch and sets `last_sync_status` / `last_sync_error` on the connection;
-* `sync_connection` isolates each account in a savepoint, so one failing account leaves the others intact.
+* `sync_connection` isolates each account in a savepoint, so one failing account leaves the others intact;
+* only booked transactions are imported, recognised on content and on the bank's `entry_reference`
+  (ACT-61, `import_service.store_bank_transactions`).
 
 Services here flush; the caller commits. (`post_import` still commits internally via the rules and
 recurring services; that is ACT-42c.)
@@ -21,7 +23,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.import_service import store_parsed_transactions
+from app.import_service import store_bank_transactions
 from app.models import Account, BankConnection, ImportBatch, Rule
 from app.parsers.base import ParsedTransaction
 
@@ -160,7 +162,7 @@ def sync_account(
     batch = ImportBatch(user_id=conn.user_id, account_id=account.id, source="enable_banking", total_count=len(parsed))
     db.add(batch)
     db.flush()
-    stored_result = store_parsed_transactions(db, account, parsed, rules, batch.id)
+    stored_result = store_bank_transactions(db, account, parsed, rules, batch.id)
     batch.imported_count = stored_result.imported
     batch.skipped_count = stored_result.skipped
     conn.last_synced_at = clock.now_utc()
@@ -233,11 +235,19 @@ def post_import(db: Session, user_id: int) -> int:
 
 # ── Transaction mapping ─────────────────────────────────────────────────────
 
+# TransactionStatus values of the Enable Banking API that are not (yet) a booking. Pending items are
+# provisional: date and text can still change, so they are imported once the bank has booked them.
+# BOOK, OTHR and a missing status count as booked.
+NOT_BOOKED_STATUSES = frozenset({"PDNG", "HOLD", "SCHD", "RJCT", "CNCL"})
+
+
 def map_eb_transactions(raw: list[dict]) -> list[ParsedTransaction]:
-    """Map Enable Banking API transaction objects to ParsedTransaction."""
+    """Map booked Enable Banking API transaction objects to ParsedTransaction."""
     result = []
     for tx in raw:
         try:
+            if tx.get("status") in NOT_BOOKED_STATUSES:
+                continue
             # Date: booking_date or value_date
             date_str = tx.get("booking_date") or tx.get("value_date") or tx.get("transaction_date")
             if not date_str:
@@ -301,6 +311,7 @@ def map_eb_transactions(raw: list[dict]) -> list[ParsedTransaction]:
                 counterparty=counterparty,
                 counterparty_iban=counterparty_iban,
                 balance_after=balance_after,
+                bank_reference=tx.get("entry_reference") or None,
             ))
         except (ValueError, InvalidOperation, KeyError):
             continue
