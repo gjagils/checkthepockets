@@ -633,7 +633,7 @@ commit `339a4d8`; controleer ze bij het oppakken.
 - **Beperkingen:** een gecorrigeerde boeking wordt niet bijgewerkt, alleen niet opnieuw opgeslagen. Wijzigt de bank zowel de referentie als de inhoud (gegenereerde referentie plus een andere boekdatum), dan ontstaat nog steeds een tweede rij. Bestaande dubbelen in de database worden niet opgeruimd. Niet aangepast: `transactions_extended_history` (weglaten betekent ongewijzigd gedrag).
 - **Gevolg bij uitrol:** de eerste sync kan oudere boekingen toevoegen die eerder met een identieke boeking samenvielen, voor zover de bank ze nog teruggeeft. Het aantal staat per rekening in de log ("identieke boeking(en) apart opgeslagen").
 - **Klaar wanneer:** een tweede sync van dezelfde gegevens niets toevoegt; twee identieke boekingen met eigen referentie beide bewaard blijven; een verschoven referentie geen boeking verbergt of verdubbelt; een pending boeking pas na boeken en dan één keer binnenkomt.
-- **Validatie:** `tests/test_bank_sync_dedup.py` en de bestaande sync-tests. Productie: log van de eerste nachtelijke sync na uitrol nalezen op aantallen.
+- **Validatie:** `tests/test_bank_sync_dedup.py` en de bestaande sync-tests. Productie: log van de eerste nachtelijke sync na uitrol nalezen op "identieke boeking(en) apart opgeslagen" en op "niet-geboekte transactie(s) overgeslagen"; blijft een bank afgehandelde boekingen als `PDNG` melden, dan komt er van die bank niets meer binnen en moet de statuslijst worden aangepast. De knop "dubbelen uitsluiten" op de transactiepagina is handmatig en raakt twee echte identieke boekingen alleen als de gebruiker dat kiest.
 
 <a id="act-60"></a>
 

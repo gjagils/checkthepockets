@@ -16,6 +16,7 @@ recurring services; that is ACT-42c.)
 """
 import json
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date as date_type
 from decimal import Decimal, InvalidOperation
@@ -147,6 +148,12 @@ def sync_account(
         conn.last_sync_error = message[:500]
         return SyncResult(status="fetch_error", error=message)
 
+    not_booked = Counter(tx.get("status") for tx in raw if tx.get("status") in NOT_BOOKED_STATUSES)
+    if not_booked:
+        logger.info(
+            "Bank sync: %d niet-geboekte transactie(s) overgeslagen (%s)", sum(not_booked.values()),
+            ", ".join(f"{status}: {count}" for status, count in sorted(not_booked.items())),
+        )
     parsed = map_eb_transactions(raw)
     # The API sometimes returns more than requested.
     if date_from:
