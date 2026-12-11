@@ -70,7 +70,7 @@
                     <td class="text-right">
                         <a class="btn btn-sm" href="/persons/{{ person.id }}">Verwachting</a>
                         <form class="u-inline" method="post" action="/persons/{{ person.id }}/delete"
-                              onsubmit='return confirm({{ ((person.name) ~ ' verwijderen? Alle koppelingen met beleggingen en rekeningen gaan verloren.')|tojson }});'>
+                              onsubmit='return confirm({{ ((person.name) ~ ' verwijderen? Alle koppelingen met beleggingen en rekeningen en alle afspraken van deze persoon gaan verloren.')|tojson }});'>
                             <button type="submit" class="btn btn-sm btn-danger">Verwijderen</button>
                         </form>
                     </td>

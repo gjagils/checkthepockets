@@ -61,6 +61,14 @@
                     <td class="text-right nowrap {% if not cell.own %}muted{% endif %}">{{ money(cell.summary.net if cell.summary else none) }}</td>
                     {% endfor %}{% endfor %}
                 </tr>
+                {% if overview.has_gross %}
+                <tr>
+                    <td>Bruto inkomen</td>
+                    {% for column in overview.columns %}{% for cell in column.cells %}
+                    <td class="text-right nowrap {% if not cell.own %}muted{% endif %}">{{ money(cell.summary.gross if cell.summary else none) }}{% if cell.summary and cell.summary.parttime is not none %} <span class="muted">({{ cell.summary.parttime|euro }}%)</span>{% endif %}</td>
+                    {% endfor %}{% endfor %}
+                </tr>
+                {% endif %}
                 {% if overview.has_excluded %}
                 <tr>
                     <td>Buiten verdeling</td>

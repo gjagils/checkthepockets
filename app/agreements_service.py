@@ -126,6 +126,9 @@ def build_overview(db: Session, user_id: int) -> dict:
         "private_items": [i for i in shown if i.is_private],
         "used_item_ids": used,
         "columns": columns,
+        "has_gross": any(
+            p.gross_amount is not None for periods in by_person.values() for p in periods
+        ),
         "has_excluded": any(
             p.excluded_amount for periods in by_person.values() for p in periods
         ),
@@ -170,13 +173,13 @@ def build_months(db: Session, user_id: int, year: int) -> list[dict]:
                 "rest": rest,
                 "starts_here": bool(period and period.start_date == datetime.date(year, month, 1)),
             })
-            totals["extra"] += extra_total
-            totals["total"] += total
-            totals["private"] += private_total
             if rest is None:
-                complete = False
+                complete = False   # maand zonder inkomen telt in geen enkele kolom mee
             else:
                 totals["net"] += base
+                totals["extra"] += extra_total
+                totals["total"] += total
+                totals["private"] += private_total
                 totals["rest"] += rest
         result.append({"person": person, "rows": rows, "totals": totals, "complete": complete})
     return result

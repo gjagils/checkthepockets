@@ -146,6 +146,28 @@ def test_months_before_the_first_period_stay_empty(db):
     assert block["rows"][0]["net"] is None and block["rows"][0]["rest"] is None
     assert block["rows"][2]["rest"] == Decimal("1500") and not block["complete"]
     assert block["totals"]["rest"] == Decimal("1500") * 10
+    # De totaalregel telt alleen maanden met inkomen en klopt dus als som: netto - bijdragen = over.
+    assert block["totals"]["net"] - block["totals"]["total"] == block["totals"]["rest"]
+
+
+def test_one_off_in_a_month_without_income_stays_out_of_the_totals(db):
+    user, a, _b, joint, _saving, _fixed = _household(db)
+    _period(db, user, a, datetime.date(2026, 3, 1), 4000, {joint: 2500})
+    db.add(IncomeExtra(user_id=user.id, person_id=a.id, year=2026, month=1, name="Vroeg", amount=Decimal("100")))
+    db.commit()
+    block = build_months(db, user.id, 2026)[0]
+    assert block["rows"][0]["extra_total"] == Decimal("100") and block["totals"]["extra"] == Decimal("0")
+
+
+def test_gross_income_row_only_appears_when_filled_in(db):
+    user, a, _b, joint, _saving, _fixed = _household(db)
+    period = _period(db, user, a, datetime.date(2026, 3, 1), 4000, {joint: 2500})
+    client = _client(user)
+    assert "Bruto inkomen" not in client.get("/afspraken").text
+    period.gross_amount, period.parttime_pct = Decimal("6000"), Decimal("90")
+    db.commit()
+    page = client.get("/afspraken").text
+    assert "Bruto inkomen" in page and "6.000,00" in page and "(90,00%)" in page
 
 
 # ── Pagina en routes ──────────────────────────────────────────────────────
