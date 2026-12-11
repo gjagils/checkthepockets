@@ -957,4 +957,78 @@ class BunqAccountLink(Base):
     )
 
 
+class AgreementItem(Base):
+    """Een post in de afspraken (ACT-62): gezamenlijk (telt als bijdrage) of privé (eigen vaste post)."""
+    __tablename__ = "agreement_items"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    sort_order = Column(Integer, nullable=False, default=0, server_default="0")
+    is_private = Column(Flag, nullable=False, default=0, server_default="0")
+    # Inactief: blijft in de historie staan, verdwijnt uit nieuwe periodes.
+    is_active = Column(Flag, nullable=False, default=1, server_default="1")
+    created_at = Column(DateTime, default=clock.now_utc)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "name", name="uq_agreement_item_user_name"),
+    )
+
+
+class PersonPeriod(Base):
+    """Inkomen en afspraken van één persoon vanaf een ingangsmaand, tot de volgende periode (ACT-62)."""
+    __tablename__ = "person_periods"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    person_id = Column(Integer, ForeignKey("persons.id", ondelete="CASCADE"), nullable=False, index=True)
+    start_date = Column(Date, nullable=False)  # altijd de eerste van de maand
+    net_amount = Column(Numeric(12, 2), nullable=True)  # leidend; leeg = onbekend
+    gross_amount = Column(Numeric(12, 2), nullable=True)  # onderbouwing
+    parttime_pct = Column(Numeric(5, 2), nullable=True)  # onderbouwing
+    # Deel van het netto inkomen dat buiten de verdeling blijft (bijv. een maandelijkse reservering).
+    excluded_amount = Column(Numeric(12, 2), nullable=False, default=0, server_default="0")
+    created_at = Column(DateTime, default=clock.now_utc)
+
+    person = relationship("Person")
+    amounts = relationship("AgreementAmount", back_populates="period", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        UniqueConstraint("person_id", "start_date", name="uq_person_period_start"),
+    )
+
+
+class AgreementAmount(Base):
+    """Het maandbedrag van één post binnen één periode (ACT-62)."""
+    __tablename__ = "agreement_amounts"
+
+    id = Column(Integer, primary_key=True)
+    period_id = Column(Integer, ForeignKey("person_periods.id", ondelete="CASCADE"), nullable=False, index=True)
+    item_id = Column(Integer, ForeignKey("agreement_items.id", ondelete="CASCADE"), nullable=False, index=True)
+    amount = Column(Numeric(12, 2), nullable=False, default=0)
+
+    period = relationship("PersonPeriod", back_populates="amounts")
+    item = relationship("AgreementItem")
+
+    __table_args__ = (
+        UniqueConstraint("period_id", "item_id", name="uq_agreement_amount_period_item"),
+    )
+
+
+class IncomeExtra(Base):
+    """Eenmalig bedrag voor één persoon in één maand, positief of negatief (ACT-62)."""
+    __tablename__ = "income_extras"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    person_id = Column(Integer, ForeignKey("persons.id", ondelete="CASCADE"), nullable=False, index=True)
+    year = Column(Integer, nullable=False)
+    month = Column(Integer, nullable=False)
+    name = Column(String(100), nullable=False)
+    amount = Column(Numeric(12, 2), nullable=False)
+    created_at = Column(DateTime, default=clock.now_utc)
+
+    person = relationship("Person")
+
+
 from app import account_groups  # noqa: E402,F401  (registreert de before_flush-hook voor nieuwe rekeningen)
