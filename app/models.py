@@ -307,6 +307,9 @@ class Transaction(Base):
     category_id = Column(Integer, ForeignKey("categories.id"), nullable=True, index=True)
     parent_id = Column(Integer, ForeignKey("transactions.id", ondelete="CASCADE"), nullable=True, index=True)
     import_hash = Column(String(64), nullable=False)
+    # sha256 of the bank's own transaction id (Enable Banking entry_reference). Not unique: banks
+    # without real ids get a generated one that can move to another booking (ACT-61).
+    bank_reference = Column(String(64), nullable=True)
     is_excluded = Column(Flag, default=0, nullable=False)
     is_reviewed = Column(Flag, default=0, nullable=False)
     is_projected = Column(Flag, default=0, nullable=False)
@@ -318,6 +321,7 @@ class Transaction(Base):
 
     __table_args__ = (
         UniqueConstraint("account_id", "import_hash", name="uq_transaction_account_import_hash"),
+        Index("ix_transactions_account_bank_reference", "account_id", "bank_reference"),
     )
 
     account = relationship("Account", back_populates="transactions")
