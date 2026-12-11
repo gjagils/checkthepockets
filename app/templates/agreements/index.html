@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}Afspraken - Check Your Pockets{% endblock %}
+{% block container_class %}container-wide{% endblock %}
+{% block content %}
+{% macro money(value) %}{% if value is none %}—{% else %}{{ value|euro_sign }}{% endif %}{% endmacro %}
+<div class="page-header">
+    <div>
+        <h1>Afspraken</h1>
+        <p class="muted">Wat iedereen per maand bijdraagt aan gezamenlijke posten, wat privé overblijft en welke inkomsten je per maand verwacht.</p>
+    </div>
+</div>
+
+{% if error %}
+<div class="alert alert-danger u-mb-1">{{ error }}</div>
+{% endif %}
+
+{% if not overview.persons %}
+<div class="card u-empty-lg">
+    <p class="muted">Afspraken leg je vast per persoon. <a href="/persons">Voeg eerst een persoon toe.</a></p>
+</div>
+{% else %}
+
+<div class="card u-mb-15">
+    <div style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; justify-content:space-between;" class="u-mb-075">
+        <h2 class="u-mb-0">Afspraken per periode</h2>
+        <div style="display:flex; gap:.4rem; flex-wrap:wrap;">
+            {% for person in overview.persons %}
+            <a class="btn btn-sm btn-primary" href="/afspraken/periode?person_id={{ person.id }}&amp;start={{ this_month }}">Periode voor {{ person.name }}</a>
+            {% endfor %}
+        </div>
+    </div>
+    {% if not overview.columns %}
+    <p class="muted u-mb-0">Nog geen periodes. Voeg hieronder eerst de posten toe waaraan jullie bijdragen en leg daarna per persoon een periode vast. Een ingangsmaand in het verleden mag.</p>
+    {% else %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th></th>
+                    {% for column in overview.columns %}
+                    <th class="text-right" colspan="{{ overview.persons|length }}">{{ month_short[column.start.month] }} {{ column.start.year }}</th>
+                    {% endfor %}
+                </tr>
+                <tr>
+                    <th></th>
+                    {% for column in overview.columns %}
+                    {% for cell in column.cells %}
+                    <th class="text-right nowrap">
+                        <a href="/afspraken/periode?person_id={{ cell.person.id }}&amp;start={{ column.month }}"
+                           title="{% if cell.own %}Periode bewerken{% else %}Periode toevoegen vanaf deze maand{% endif %}"
+                           {% if not cell.own %}style="opacity:.55;"{% endif %}>{{ cell.person.name }}</a>
+                    </th>
+                    {% endfor %}
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Netto inkomen</td>
+                    {% for column in overview.columns %}{% for cell in column.cells %}
+                    <td class="text-right nowrap {% if not cell.own %}muted{% endif %}">{{ money(cell.summary.net if cell.summary else none) }}</td>
+                    {% endfor %}{% endfor %}
+                </tr>
+                {% if overview.has_excluded %}
+                <tr>
+                    <td>Buiten verdeling</td>
+                    {% for column in overview.columns %}{% for cell in column.cells %}
+                    <td class="text-right nowrap {% if not cell.own %}muted{% endif %}">{% if cell.summary and cell.summary.excluded %}{{ cell.summary.excluded|euro_sign }}{% else %}—{% endif %}</td>
+                    {% endfor %}{% endfor %}
+                </tr>
+                {% endif %}
+                {% for item in overview.shared_items %}
+                <tr>
+                    <td>{{ item.name }}{% if not item.is_active %} <span class="muted">(inactief)</span>{% endif %}</td>
+                    {% for column in overview.columns %}{% for cell in column.cells %}
+                    <td class="text-right nowrap {% if not cell.own %}muted{% endif %}">{% if cell.summary %}{{ cell.summary.amounts.get(item.id, 0)|euro_sign }}{% else %}—{% endif %}</td>
+                    {% endfor %}{% endfor %}
+                </tr>
+                {% endfor %}
+                <tr>
+                    <td><strong>Totaal bijdragen</strong></td>
+                    {% for column in overview.columns %}{% for cell in column.cells %}
+                    <td class="text-right nowrap {% if not cell.own %}muted{% endif %}"><strong>{{ money(cell.summary.total if cell.summary else none) }}</strong></td>
+                    {% endfor %}{% endfor %}
+                </tr>
+                <tr>
+                    <td>Percentage van inkomen</td>
+                    {% for column in overview.columns %}{% for cell in column.cells %}
+                    <td class="text-right nowrap {% if not cell.own %}muted{% endif %}">{% if cell.summary and cell.summary.pct is not none %}{{ ('%.2f' % cell.summary.pct)|replace('.', ',') }}%{% else %}—{% endif %}</td>
+                    {% endfor %}{% endfor %}
+                </tr>
+                <tr>
+                    <td><strong>Privé restant</strong></td>
+                    {% for column in overview.columns %}{% for cell in column.cells %}
+                    <td class="text-right nowrap {% if not cell.own %}muted{% endif %}"><strong>{{ money(cell.summary.rest if cell.summary else none) }}</strong></td>
+                    {% endfor %}{% endfor %}
+                </tr>
+                {% for item in overview.private_items %}
+                <tr>
+                    <td>{{ item.name }} <span class="muted">(privé{% if not item.is_active %}, inactief{% endif %})</span></td>
+                    {% for column in overview.columns %}{% for cell in column.cells %}
+                    <td class="text-right nowrap {% if not cell.own %}muted{% endif %}">{% if cell.summary %}{{ cell.summary.amounts.get(item.id, 0)|euro_sign }}{% else %}—{% endif %}</td>
+                    {% endfor %}{% endfor %}
+                </tr>
+                {% endfor %}
+                {% if overview.private_items %}
+                <tr>
+                    <td><strong>Vrij na privé posten</strong></td>
+                    {% for column in overview.columns %}{% for cell in column.cells %}
+                    <td class="text-right nowrap {% if not cell.own %}muted{% endif %}"><strong>{{ money(cell.summary.free if cell.summary else none) }}</strong></td>
+                    {% endfor %}{% endfor %}
+                </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+    <p class="muted u-mb-0" style="margin-top:.6rem;">Grijs = in die maand niets gewijzigd voor deze persoon; de eerdere periode loopt door. Klik op een naam om de periode te bewerken of vanaf die maand een nieuwe te beginnen.</p>
+    {% endif %}
+</div>
+
+<div class="card u-mb-15">
+    <div style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; justify-content:space-between;" class="u-mb-075">
+        <h2 class="u-mb-0">Verwachte inkomsten {{ year }}</h2>
+        <div style="display:flex; gap:.4rem;">
+            <a class="btn btn-sm" href="/afspraken?year={{ year - 1 }}">← {{ year - 1 }}</a>
+            <a class="btn btn-sm" href="/afspraken?year={{ year + 1 }}">{{ year + 1 }} →</a>
+        </div>
+    </div>
+    <form method="post" action="/afspraken/eenmalig" class="u-mb-1" style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center;">
+        <select name="person_id" class="budget-input" style="width:auto; text-align:left;" aria-label="Persoon">
+            {% for person in overview.persons %}<option value="{{ person.id }}">{{ person.name }}</option>{% endfor %}
+        </select>
+        <input type="month" name="month" value="{{ year }}-{{ this_month[5:] }}" required class="budget-input" style="width:auto; text-align:left;" aria-label="Maand">
+        <input type="text" name="name" placeholder="Omschrijving, bijv. uitbetaling budget" required maxlength="100" class="budget-input" style="flex:2; min-width:200px; width:auto; text-align:left;">
+        <input type="text" name="amount" placeholder="Bedrag (min voor uitgave)" required inputmode="decimal" class="budget-input" style="width:190px;">
+        <button type="submit" class="btn">Eenmalig bedrag toevoegen</button>
+    </form>
+    {% if not months %}
+    <p class="muted u-mb-0">Nog geen periodes of eenmalige bedragen voor {{ year }}.</p>
+    {% endif %}
+    {% for block in months %}
+    <h3 class="u-mb-075">{{ block.person.name }}</h3>
+    <div class="table-wrap u-mb-1">
+        <table>
+            <thead>
+                <tr>
+                    <th>Maand</th>
+                    <th class="text-right">Netto inkomen</th>
+                    <th class="text-right">Eenmalig</th>
+                    <th class="text-right">Bijdragen</th>
+                    <th class="text-right">Privé posten</th>
+                    <th class="text-right">Over</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in block.rows %}
+                <tr>
+                    <td>{{ month_names[row.month] }}{% if row.starts_here %} <span class="muted" title="Nieuwe periode gaat in">●</span>{% endif %}</td>
+                    <td class="text-right nowrap">{{ money(row.net) }}</td>
+                    <td class="text-right">
+                        {% for extra in row.extras %}
+                        <form class="u-inline" method="post" action="/afspraken/eenmalig/{{ extra.id }}/delete" style="white-space:nowrap;">
+                            <span class="muted">{{ extra.name }}</span> {{ extra.amount|euro_sign }}
+                            <button type="submit" class="btn btn-sm" title="Verwijderen" aria-label="{{ extra.name }} verwijderen">×</button>
+                        </form>{% if not loop.last %}<br>{% endif %}
+                        {% else %}—{% endfor %}
+                    </td>
+                    <td class="text-right nowrap">{{ row.total|euro_sign }}</td>
+                    <td class="text-right nowrap">{{ row.private|euro_sign }}</td>
+                    <td class="text-right nowrap"><strong>{{ money(row.rest) }}</strong></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td><strong>Totaal{% if not block.complete %} <span class="muted">(alleen maanden met inkomen)</span>{% endif %}</strong></td>
+                    <td class="text-right nowrap"><strong>{{ block.totals.net|euro_sign }}</strong></td>
+                    <td class="text-right nowrap"><strong>{{ block.totals.extra|euro_sign }}</strong></td>
+                    <td class="text-right nowrap"><strong>{{ block.totals.total|euro_sign }}</strong></td>
+                    <td class="text-right nowrap"><strong>{{ block.totals.private|euro_sign }}</strong></td>
+                    <td class="text-right nowrap"><strong>{{ block.totals.rest|euro_sign }}</strong></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    {% endfor %}
+    {% if overview.has_excluded %}
+    <p class="muted u-mb-0">Netto inkomen is hier na aftrek van het bedrag buiten de verdeling.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2 class="u-mb-075">Posten</h2>
+    <p class="muted u-mb-075">Een gezamenlijke post telt mee in "Totaal bijdragen". Een privé post is een vaste eigen post: die telt alleen mee in de verwachte inkomsten per maand. Een post met bedragen kun je niet verwijderen, wel op inactief zetten.</p>
+    <form method="post" action="/afspraken/posten" class="u-mb-1" style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; max-width:640px;">
+        <input type="text" name="name" placeholder="Nieuwe post, bijv. Gezamenlijk" required maxlength="100" class="budget-input" style="flex:2; min-width:180px; width:auto; text-align:left;">
+        <label style="white-space:nowrap;"><input type="checkbox" name="is_private" value="1"> Privé</label>
+        <button type="submit" class="btn btn-primary">Toevoegen</button>
+    </form>
+    {% if overview.all_items %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>Post</th><th class="text-right" style="width:120px;">Acties</th></tr>
+            </thead>
+            <tbody>
+                {% for item in overview.all_items %}
+                <tr>
+                    <td>
+                        <form method="post" action="/afspraken/posten/{{ item.id }}/edit" style="display:flex; gap:.6rem; flex-wrap:wrap; align-items:center;">
+                            <input type="text" name="name" value="{{ item.name }}" required maxlength="100" class="budget-input" style="flex:2; min-width:160px; max-width:280px; width:auto; text-align:left;" aria-label="Naam">
+                            <input type="number" name="sort_order" value="{{ item.sort_order }}" class="budget-input" style="width:70px;" title="Volgorde" aria-label="Volgorde">
+                            <label style="white-space:nowrap;"><input type="checkbox" name="is_private" value="1" {% if item.is_private %}checked{% endif %}> Privé</label>
+                            <label style="white-space:nowrap;"><input type="checkbox" name="is_active" value="1" {% if item.is_active %}checked{% endif %}> Actief</label>
+                            <button type="submit" class="btn btn-sm">Opslaan</button>
+                        </form>
+                    </td>
+                    <td class="text-right">
+                        {% if item.id in overview.used_item_ids %}
+                        <span class="muted" title="Deze post heeft bedragen in een periode">in gebruik</span>
+                        {% else %}
+                        <form class="u-inline" method="post" action="/afspraken/posten/{{ item.id }}/delete">
+                            <button type="submit" class="btn btn-sm btn-danger">Verwijderen</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}
