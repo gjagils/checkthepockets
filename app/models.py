@@ -92,6 +92,24 @@ class AuthToken(Base):
     user = relationship("User", back_populates="auth_tokens")
 
 
+class ApiKey(Base):
+    """Sleutel voor de alleen-lezen API (ACT-63). Alleen de sha256 van de sleutel wordt bewaard.
+
+    `hint` zijn de eerste tekens, om sleutels in de lijst uit elkaar te houden. Zonder
+    `include_amounts` geeft de API alleen oordelen en percentages, geen bedragen in euro.
+    """
+    __tablename__ = "api_keys"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    key_hash = Column(String(64), nullable=False, unique=True)
+    hint = Column(String(12), nullable=False)
+    include_amounts = Column(Flag, default=0, nullable=False)
+    created_at = Column(DateTime, default=clock.now_utc)
+    last_used_at = Column(DateTime, nullable=True)
+
+
 class AccountGroup(Base):
     """Rekeningen die functioneel één rekening vormen (bijv. betaalrekening + bunq-potje).
 
