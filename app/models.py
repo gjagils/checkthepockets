@@ -270,6 +270,27 @@ class MerchantCategorySuggestion(Base):
     )
 
 
+class SubscriptionMark(Base):
+    """Wat de gebruiker over een herkend abonnement heeft vastgelegd (ACT-62).
+
+    `subscription_key` is een HMAC van de genormaliseerde tegenpartij en het ritme, zodat er geen
+    leesbare tegenpartij naast de versleutelde transactievelden staat. `status`: "cancelled"
+    (opgezegd op `cancelled_on`) of "ignored" (geen abonnement, niet meer tonen).
+    """
+    __tablename__ = "subscription_marks"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    subscription_key = Column(String(64), nullable=False)
+    status = Column(String(20), nullable=False)
+    cancelled_on = Column(Date, nullable=True)
+    created_at = Column(DateTime, default=clock.now_utc)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "subscription_key", name="uq_subscription_mark_user_key"),
+    )
+
+
 class RecurringSuggestion(Base):
     __tablename__ = "recurring_suggestions"
 

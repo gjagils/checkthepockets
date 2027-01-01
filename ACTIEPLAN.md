@@ -106,6 +106,7 @@ criteria en overdracht. Neem nooit impliciet alle geplande acties in uitvoering.
 | ACT-59 | P2 | Afgerond | ACT-57 | [Vaste spaarstortingen automatisch categoriseren](#act-59) |
 | ACT-60 | P2 | Review | ACT-58 | [Categoriseren per tegenpartij, met regel in één klik](#act-60) |
 | ACT-61 | P2 | Review | ACT-42 | [Banksync zonder dubbele of weggevallen boekingen](#act-61) |
+| ACT-62 | P2 | Review | — | [Abonnementen herkennen en opzeggen](#act-62) |
 
 ## Beschrijving en acceptatiecriteria
 
@@ -622,6 +623,20 @@ commit `339a4d8`; controleer ze bij het oppakken.
 - **Klaar wanneer:** Templates vergelijken booleans niet meer met `1`; nieuwe code heeft typed modellen; autogenerate blijft leeg na de migratie.
 - **Validatie:** Volledige suite, PostgreSQL-CI met up/down/up, productievalidatie na uitrol.
 
+<a id="act-62"></a>
+
+### ACT-62 — Abonnementen herkennen en opzeggen
+
+- **Aanleiding (gebruiker, 2026-12-31):** "Kun je kijken of we kunnen analyseren wat ik aan actieve abonnementen heb en een pagina maken om die meteen op te zeggen."
+- **Gedrag:** `/subscriptions` (Financiën › Abonnementen) toont lopende abonnementen uit de eigen transacties van de laatste 800 dagen, duurste per jaar eerst, met totalen per maand en per jaar. Een reeks telt als het ritme vast is (week, vier weken, maand, twee maanden, kwartaal, half jaar, jaar) en opeenvolgende bedragen hooguit 20% verschillen; lukt dat niet voor alle betalingen aan een tegenpartij, dan per exact bedrag (twee abonnementen bij één partij, of een abonnement naast losse aankopen). Bij meer dan twaalf andere betalingen aan dezelfde tegenpartij is per bedrag een betaling extra nodig. Geen AI en geen externe dienst.
+- **Niet meegeteld:** inkomsten, gekoppelde overboekingen (`transfer_id`), uitgesloten en verwachte transacties, gesplitste creditcardafschrijvingen (de delen wel) en categorieën met `exclude_from_budget` of `exclude_from_totals`. Verzekering, energie, wonen, belasting, kinderopvang en leningen staan apart onder "Andere vaste lasten".
+- **Opzeggen:** de app zegt zelf niets op. Per abonnement: link naar de opzeg- of accountpagina van een bekende aanbieder (`app/subscription_providers.py`, 64 aanbieders, 33 met link; anders een zoekopdracht), een opzegbericht met laatste afschrijving en eigen IBAN (kopiëren of via `mailto:`), en vastleggen van de opzegdatum. Een afschrijving meer dan 35 dagen na die datum geeft een waarschuwing. "Geen abonnement" verbergt een reeks; beide zijn terug te zetten.
+- **Schema:** migratie 074 voegt `subscription_marks` toe (`user_id`, `subscription_key`, `status`, `cancelled_on`). De sleutel is een HMAC van genormaliseerde tegenpartij en ritme, zodat er geen leesbare tegenpartij naast de versleutelde velden staat. Bij een nieuwe `SECRET_KEY` vervallen de markeringen.
+- **Onderdelen:** `app/subscriptions.py` (herkenning, overzicht, opzegbericht), `app/subscription_providers.py`, `app/routers/subscriptions.py`, `app/templates/subscriptions/index.html`, CSS-blok "Abonnementen", menu in `base.html`, kennisbank `app/docs/transacties/abonnementen.*.md`, `tests/test_subscriptions.py`.
+- **Beperkingen:** een jaarabonnement verschijnt pas na de tweede betaling, en bij een drukke winkel niet (er is dan een derde betaling nodig, buiten het venster). Een prijswijziging van meer dan 20%, of bij een tegenpartij met meerdere reeksen, begint een nieuwe reeks; een markering op de oude reeks geldt dan niet voor de nieuwe. Abonnementen via Apple of Google staan onder die tegenpartij met alleen het bedrag als onderscheid. De links zijn op 2026-12-31 gecontroleerd op bereikbaarheid, niet op de stappen na het inloggen. Er is geen melding buiten de pagina (geen mail, niet in de digest).
+- **Klaar wanneer:** de pagina de lopende abonnementen met kosten toont zonder boodschappen of overboekingen, elk abonnement een opzegroute en opzegbericht heeft, en een vastgelegde opzegging uit de totalen verdwijnt en bij een latere afschrijving waarschuwt.
+- **Validatie:** `tests/test_subscriptions.py` (herkenning, soorten, eigenaarschap, pagina, vastleggen); schermcontrole met voorbeelddata op 1280 px licht en 500 px donker. Productie: de lijst naast de eigen afschriften leggen (ontbrekende en onterechte abonnementen) en de links van de eigen aanbieders proberen.
+
 <a id="act-61"></a>
 
 ### ACT-61 — Banksync zonder dubbele of weggevallen boekingen
@@ -783,3 +798,4 @@ Voeg per afgeronde actie of overdracht een regel toe. Git bevat de volledige his
 | 2026-10-28 | ACT-60 | Productiefout bij Toewijzen (`SSL connection has been closed unexpectedly` naar Neon, midden in het verzoek): toewijzen berekent geen suggesties meer, zodat het verzoek niet meer alle gecategoriseerde transacties ontsleutelt | Claude Code; 719 passed, 10 skipped (lokaal Python 3.14); branch `claude/act-60-groepen-sneller`; PR-CI open |
 | 2026-12-10 | ACT-61 | Banksync herkent boekingen op inhoud (geteld) en `entry_reference`, slaat pending over; migratie 073; status Review | Claude Code; budget bij start (usage-weergave app, 2026-12-10): 5-uurslimiet 5% gebruikt, week 24%, week Fable 46%; 737 passed, 10 skipped (lokaal Python 3.14, afwijkend van de 3.12-locks; nulmeting 719 passed); migratie lokaal niet gedraaid (SQLite kan eerdere migraties niet), PostgreSQL-CI open; branch `claude/enable-banking-changelog-review-fdb2ff` |
 | 2026-12-11 | ACT-61 | Gemerged ([PR #278](https://github.com/gjagils/checkthepockets/pull/278), `5946b14`), PR-CI groen (tests op Python 3.12 en `postgres-migrations` met migratie 073), deploy-run geslaagd; containerstart en log van de eerste nachtelijke sync in productie nog niet nagelezen | Claude Code |
+| 2026-12-31 | ACT-62 | Abonnementen herkennen uit transacties en opzeggen voorbereiden (`/subscriptions`), migratie 074; status Review | Claude Code; budget bij start: usage-weergave niet beschikbaar in deze cloudsessie, gestart op directe opdracht van de gebruiker; Python 3.12 uit de locks: 765 passed, 10 skipped (nulmeting 737); ruff schoon; lokaal PostgreSQL 16: `alembic upgrade head`, `check_postgres_schema.py` en `tests/test_migrations_postgres.py` geslaagd; schermcontrole met voorbeelddata; branch `claude/act-62-abonnementen`; geen PR geopend, PR-CI nog niet gedraaid |

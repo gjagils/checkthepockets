@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% block title %}Abonnementen - Check Your Pockets{% endblock %}
+{% block content %}
+
+{% macro costs(s) -%}
+    <div class="sub-cost">
+        <span class="sub-amount">{{ s.amount|euro_sign }}</span> <span class="muted">{{ s.cadence.label }}</span>
+        <div class="muted">{{ s.yearly_cost|euro_sign }} per jaar</div>
+    </div>
+{%- endmacro %}
+
+{% macro facts(s) -%}
+    <p class="muted sub-facts">
+        {{ s.count }} betalingen sinds {{ s.first_date|date }} · laatste op {{ s.last_date|date }}
+        {% if s.status == 'active' and s.next_expected %}· volgende rond {{ s.next_expected|date }}{% endif %}
+        {% if s.account_names %}· {{ s.account_names|join(', ') }}{% endif %}
+    </p>
+{%- endmacro %}
+
+{% macro open_card(s) -%}
+<article class="card sub-card" id="sub-{{ s.key[:12] }}">
+    <div class="sub-head">
+        <div class="sub-name">
+            <strong>{{ s.name }}</strong>
+            <span class="pill">{{ s.kind_label }}</span>
+            {% if s.price_change and s.price_change > 0 %}
+            <span class="badge badge-warning" title="Vorige prijs {{ s.previous_amount|euro_sign }}">+ {{ s.price_change|euro_sign }} sinds {{ s.price_changed_on|date }}</span>
+            {% endif %}
+        </div>
+        {{ costs(s) }}
+    </div>
+    {{ facts(s) }}
+    <div class="sub-actions">
+        <details class="sub-cancel">
+            <summary class="btn btn-primary btn-sm">Opzeggen</summary>
+            <ol class="sub-steps">
+                <li>
+                    <strong>Online opzeggen</strong>
+                    {% if s.provider and s.provider.how %}<p class="muted">{{ s.provider.how }}</p>{% endif %}
+                    {% if s.provider and s.provider.url %}
+                    <a class="btn btn-sm btn-accent" href="{{ s.provider.url }}" target="_blank" rel="noopener noreferrer">Naar {{ s.provider.name }} ↗</a>
+                    {% else %}
+                    <a class="btn btn-sm" href="https://duckduckgo.com/?q={{ (s.name ~ ' abonnement opzeggen')|urlencode }}" target="_blank" rel="noopener noreferrer">Zoek de opzegpagina ↗</a>
+                    {% endif %}
+                </li>
+                <li>
+                    <strong>Of stuur een opzegbericht</strong>
+                    <p class="muted">Vul je naam, adres en klantnummer in. Vraag altijd om een bevestiging.</p>
+                    <textarea class="sub-letter" rows="12" aria-label="Opzegbericht voor {{ s.name }}"
+                              data-subject="{{ subjects[s.key] }}">{{ letters[s.key] }}</textarea>
+                    <div class="sub-letter-actions">
+                        <button type="button" class="btn btn-sm sub-copy">Kopieer</button>
+                        <a class="btn btn-sm sub-mail" href="mailto:?subject={{ subjects[s.key]|urlencode }}&body={{ letters[s.key]|urlencode }}">Open in e-mail</a>
+                    </div>
+                </li>
+                <li>
+                    <strong>Leg vast dat je hebt opgezegd</strong>
+                    <p class="muted">Het abonnement telt dan niet meer mee. Wordt er meer dan {{ warn_after_days }} dagen later toch nog afgeschreven, dan zie je dat hier.</p>
+                    <form method="post" action="/subscriptions/{{ s.key }}/cancelled" class="sub-form">
+                        <label>Opgezegd op <input type="date" name="cancelled_on" value="{{ today.isoformat() }}" max="{{ today.isoformat() }}" class="select-sm" required></label>
+                        <button type="submit" class="btn btn-sm btn-primary">Ik heb opgezegd</button>
+                    </form>
+                </li>
+            </ol>
+        </details>
+        <form method="post" action="/subscriptions/{{ s.key }}/ignore" class="u-m0">
+            <button type="submit" class="btn btn-sm" title="Niet meer tonen en niet meetellen">Geen abonnement</button>
+        </form>
+    </div>
+</article>
+{%- endmacro %}
+
+<div class="page-header">
+    <h1>Abonnementen</h1>
+</div>
+
+{% if done == 'cancelled' %}<div class="alert alert-success">Vastgelegd als opgezegd. Bewaar de bevestiging van de aanbieder.</div>{% endif %}
+{% if done == 'ignored' %}<div class="alert alert-info">Verborgen. Je vindt het onderaan terug onder “Geen abonnement”.</div>{% endif %}
+{% if done == 'restored' %}<div class="alert alert-info">Teruggezet.</div>{% endif %}
+{% if error == 'date' %}<div class="alert alert-error">Kies een geldige opzegdatum, niet in de toekomst.</div>{% endif %}
+
+{% set nothing = not (overview.active or overview.fixed_costs or overview.cancelled or overview.ended or overview.ignored) %}
+{% if nothing %}
+<div class="card u-empty">
+    <p>Nog geen abonnementen herkend.</p>
+    <p class="muted">Daarvoor zijn een paar maanden transacties nodig: drie betalingen voor een maandabonnement, twee jaar voor een jaarabonnement.</p>
+    <p class="u-mt-1"><a href="/import" class="btn btn-primary">Transacties importeren</a></p>
+</div>
+{% else %}
+
+<div class="import-summary">
+    <div class="summary-card"><div class="label">Lopende abonnementen</div><div class="value">{{ overview.active|length }}</div></div>
+    <div class="summary-card"><div class="label">Per maand</div><div class="value">{{ overview.monthly_total|euro_sign }}</div></div>
+    <div class="summary-card"><div class="label">Per jaar</div><div class="value">{{ overview.yearly_total|euro_sign }}</div></div>
+    {% if overview.cancelled %}
+    <div class="summary-card"><div class="label">Opgezegd, per jaar</div><div class="value amount-positive">{{ overview.cancelled_yearly|euro_sign }}</div></div>
+    {% endif %}
+</div>
+
+<p class="muted sub-intro">
+    Herkend uit je eigen transacties: vaste betalingen aan dezelfde tegenpartij met een vast ritme. Duurste per jaar eerst.
+    De app zegt zelf niets op; je krijgt per abonnement de kortste weg.
+    {% if overview.by_kind|length > 1 %}
+    <br>{% for row in overview.by_kind %}{{ row.label }}: {{ row.count }}× {{ row.monthly|euro_sign }} per maand{% if not loop.last %} · {% endif %}{% endfor %}
+    {% endif %}
+</p>
+
+{% if overview.active %}
+<div class="sub-list">
+    {% for s in overview.active %}{{ open_card(s) }}{% endfor %}
+</div>
+{% else %}
+<div class="card"><p>Geen lopende abonnementen gevonden.</p></div>
+{% endif %}
+
+<details class="card sub-tips">
+    <summary><strong>Goed om te weten bij opzeggen</strong></summary>
+    <ul>
+        <li>Is een abonnement stilzwijgend verlengd, dan mag je meestal elke maand opzeggen met hooguit een maand opzegtermijn. Voor kranten en tijdschriften kan dat drie maanden zijn; een vereniging heeft eigen regels.</li>
+        <li>Je mag opzeggen op dezelfde manier als waarop je het abonnement afsloot. Online afgesloten is online opzeggen.</li>
+        <li>Een incasso kun je tot acht weken na de afschrijving zelf terugboeken in je bank-app. Daar kun je een incassant ook blokkeren.</li>
+        <li>Loopt de betaling via Apple, Google of je creditcard, zeg dan daar op: de aanbieder zelf ziet dat abonnement soms niet.</li>
+    </ul>
+</details>
+
+{% if overview.cancelled %}
+<h2 class="sub-section">Opgezegd</h2>
+<div class="sub-list">
+    {% for s in overview.cancelled %}
+    <article class="card sub-card" id="sub-{{ s.key[:12] }}">
+        <div class="sub-head">
+            <div class="sub-name">
+                <strong>{{ s.name }}</strong>
+                <span class="badge badge-success">Opgezegd op {{ s.mark.cancelled_on|date }}</span>
+            </div>
+            {{ costs(s) }}
+        </div>
+        {% if s.charged_after_cancel %}
+        <div class="alert alert-warning">
+            Toch nog afgeschreven op {{ s.charged_after_cancel|date }}. Zoek de bevestiging van je opzegging erbij en neem contact op;
+            een incasso kun je tot acht weken terugboeken bij je bank.
+        </div>
+        {% elif not s.active %}
+        <p class="muted sub-facts">Geen afschrijving meer sinds {{ s.last_date|date }}.</p>
+        {% else %}
+        <p class="muted sub-facts">Laatste afschrijving op {{ s.last_date|date }}. Tijdens de opzegtermijn kan er nog één volgen.</p>
+        {% endif %}
+        <form method="post" action="/subscriptions/{{ s.key }}/restore" class="u-m0">
+            <button type="submit" class="btn btn-sm">Toch niet opgezegd</button>
+        </form>
+    </article>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if overview.fixed_costs %}
+<details class="sub-more">
+    <summary><h2 class="sub-section">Andere vaste lasten ({{ overview.fixed_costs|length }})</h2></summary>
+    <p class="muted">Verzekeringen, energie, wonen en belastingen. Die tellen hierboven niet mee; overstappen of opzeggen kan soms wel.</p>
+    <div class="sub-list">
+        {% for s in overview.fixed_costs %}{{ open_card(s) }}{% endfor %}
+    </div>
+</details>
+{% endif %}
+
+{% if overview.ended %}
+<details class="sub-more">
+    <summary><h2 class="sub-section">Onlangs gestopt ({{ overview.ended|length }})</h2></summary>
+    <p class="muted">Hier kwam geen nieuwe betaling meer voor binnen.</p>
+    <div class="sub-list">
+        {% for s in overview.ended %}
+        <article class="card sub-card">
+            <div class="sub-head">
+                <div class="sub-name"><strong>{{ s.name }}</strong> <span class="pill">{{ s.kind_label }}</span></div>
+                {{ costs(s) }}
+            </div>
+            {{ facts(s) }}
+        </article>
+        {% endfor %}
+    </div>
+</details>
+{% endif %}
+
+{% if overview.ignored %}
+<details class="sub-more">
+    <summary><h2 class="sub-section">Geen abonnement ({{ overview.ignored|length }})</h2></summary>
+    <div class="sub-list">
+        {% for s in overview.ignored %}
+        <article class="card sub-card" id="sub-{{ s.key[:12] }}">
+            <div class="sub-head">
+                <div class="sub-name"><strong>{{ s.name }}</strong> <span class="muted">{{ s.amount|euro_sign }} {{ s.cadence.label }}</span></div>
+                <form method="post" action="/subscriptions/{{ s.key }}/restore" class="u-m0">
+                    <button type="submit" class="btn btn-sm">Terugzetten</button>
+                </form>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+</details>
+{% endif %}
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Kopiëren en mailen gebruiken de tekst zoals die nu in het vak staat (met je eigen aanvullingen).
+    document.querySelectorAll('.sub-cancel').forEach(function(panel) {
+        var letter = panel.querySelector('.sub-letter');
+        var copy = panel.querySelector('.sub-copy');
+        var mail = panel.querySelector('.sub-mail');
+        if (!letter) return;
+        copy.addEventListener('click', function() {
+            var done = function() {
+                copy.textContent = 'Gekopieerd';
+                setTimeout(function() { copy.textContent = 'Kopieer'; }, 2000);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(letter.value).then(done, function() { letter.select(); });
+            } else {
+                letter.select();
+                document.execCommand('copy');
+                done();
+            }
+        });
+        mail.addEventListener('click', function() {
+            mail.href = 'mailto:?subject=' + encodeURIComponent(letter.dataset.subject) +
+                        '&body=' + encodeURIComponent(letter.value);
+        });
+    });
+</script>
+{% endblock %}
