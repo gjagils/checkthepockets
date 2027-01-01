@@ -138,6 +138,64 @@
     </form>
 </div>
 
+<div class="card" id="api-keys">
+    <h2>Koppelingen (API-sleutels)</h2>
+    <p class="muted u-mb-1">
+        Laat een andere app, zoals Maatje, opvragen of je financieel op schema ligt: het vermogen tegenover je
+        jaarplan en het budget van deze maand. Een sleutel kan alleen lezen en ziet geen transacties, tegenpartijen
+        of rekeningnummers. Zonder vinkje krijgt de app alleen oordelen en percentages, geen bedragen.
+    </p>
+    {% if request.query_params.get('api_key') == 'revoked' %}<div class="alert alert-success">Sleutel ingetrokken. Hij werkt niet meer.</div>{% endif %}
+    {% if api_key_error %}<div class="alert alert-error">{{ api_key_error }}</div>{% endif %}
+    {% if new_api_key %}
+    <div class="alert alert-success">
+        <strong>Sleutel voor {{ new_api_key_name }} aangemaakt.</strong> Kopieer hem nu: hij wordt niet opnieuw getoond.
+        <input type="text" class="api-key-value" id="new-api-key" value="{{ new_api_key }}" readonly aria-label="Nieuwe API-sleutel">
+        <button type="button" class="btn btn-sm" id="copy-api-key">Kopieer</button>
+        <pre class="api-key-example">curl -H "Authorization: Bearer {{ new_api_key }}" {{ api_status_url }}</pre>
+    </div>
+    {% endif %}
+    {% if api_keys %}
+    <div class="table-wrapper u-mb-1">
+        <table>
+            <thead><tr><th>Naam</th><th>Sleutel</th><th>Bedragen</th><th>Aangemaakt</th><th>Laatst gebruikt</th><th></th></tr></thead>
+            <tbody>
+                {% for key in api_keys %}
+                <tr>
+                    <td>{{ key.name }}</td>
+                    <td><code>{{ key.hint }}…</code></td>
+                    <td>{{ 'Ja' if key.include_amounts else 'Nee' }}</td>
+                    <td class="nowrap">{{ key.created_at|date }}</td>
+                    <td class="nowrap">{{ key.last_used_at|datetime if key.last_used_at else 'Nog niet' }}</td>
+                    <td class="text-right">
+                        <form method="post" action="/settings/api-keys/{{ key.id }}/revoke" class="u-m0">
+                            <button type="submit" class="btn btn-sm btn-danger">Intrekken</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+    <form method="post" action="/settings/api-keys" class="filter-bar api-key-form">
+        <div class="form-group api-key-name">
+            <label for="api_key_name">Naam</label>
+            <input type="text" id="api_key_name" name="name" maxlength="100" placeholder="Maatje" required>
+        </div>
+        <div class="form-group">
+            <label class="api-key-check">
+                <input type="checkbox" name="include_amounts" value="1">
+                <span>Bedragen meesturen</span>
+            </label>
+        </div>
+        <div class="form-group u-self-end">
+            <button type="submit" class="btn btn-primary">Sleutel maken</button>
+        </div>
+    </form>
+    <p class="muted u-mt-075">Adres: <code>GET {{ api_status_url }}</code> met de kop <code>Authorization: Bearer &lt;sleutel&gt;</code>.</p>
+</div>
+
 <div class="card">
     <h2>Wachtwoord wijzigen</h2>
     {% if errors %}
@@ -201,4 +259,24 @@
         <button type="submit" class="btn btn-danger">Account permanent verwijderen</button>
     </form>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function() {
+        var button = document.getElementById('copy-api-key');
+        var field = document.getElementById('new-api-key');
+        if (!button || !field) return;
+        button.addEventListener('click', function() {
+            field.select();
+            var done = function() { button.textContent = 'Gekopieerd'; };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(field.value).then(done, function() {});
+            } else {
+                document.execCommand('copy');
+                done();
+            }
+        });
+    })();
+</script>
 {% endblock %}

@@ -11,6 +11,7 @@ sparen, portfolio en hypotheekscenario's.
   Codex, Claude Code en menselijke bijdragers.
 - [Ontwikkelen en testen](docs/DEVELOPMENT.md): schone installatie, lokale configuratie en dependencylocks.
 - [Technische context](docs/OPERATIONS.md): bestaande tests, CI/CD en beheer.
+- [API voor koppelingen](docs/API.md): alleen-lezen status met een API-sleutel, onder meer voor Maatje.
 - [Historisch backlog](docs/archive/BACKLOG.md): eerdere sprints; geen actieve werklijst.
 
 AGENTS.md en CLAUDE.md verwijzen naar dezelfde afspraken. Er is geen Linear-,

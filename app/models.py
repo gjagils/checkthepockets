@@ -92,6 +92,24 @@ class AuthToken(Base):
     user = relationship("User", back_populates="auth_tokens")
 
 
+class ApiKey(Base):
+    """Sleutel voor de alleen-lezen API (ACT-63). Alleen de sha256 van de sleutel wordt bewaard.
+
+    `hint` zijn de eerste tekens, om sleutels in de lijst uit elkaar te houden. Zonder
+    `include_amounts` geeft de API alleen oordelen en percentages, geen bedragen in euro.
+    """
+    __tablename__ = "api_keys"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    key_hash = Column(String(64), nullable=False, unique=True)
+    hint = Column(String(12), nullable=False)
+    include_amounts = Column(Flag, default=0, nullable=False)
+    created_at = Column(DateTime, default=clock.now_utc)
+    last_used_at = Column(DateTime, nullable=True)
+
+
 class AccountGroup(Base):
     """Rekeningen die functioneel één rekening vormen (bijv. betaalrekening + bunq-potje).
 
@@ -267,6 +285,27 @@ class MerchantCategorySuggestion(Base):
 
     __table_args__ = (
         UniqueConstraint("user_id", "merchant_hash", name="uq_merchant_suggestion_user_hash"),
+    )
+
+
+class SubscriptionMark(Base):
+    """Wat de gebruiker over een herkend abonnement heeft vastgelegd (ACT-62).
+
+    `subscription_key` is een HMAC van de genormaliseerde tegenpartij en het ritme, zodat er geen
+    leesbare tegenpartij naast de versleutelde transactievelden staat. `status`: "cancelled"
+    (opgezegd op `cancelled_on`) of "ignored" (geen abonnement, niet meer tonen).
+    """
+    __tablename__ = "subscription_marks"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    subscription_key = Column(String(64), nullable=False)
+    status = Column(String(20), nullable=False)
+    cancelled_on = Column(Date, nullable=True)
+    created_at = Column(DateTime, default=clock.now_utc)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "subscription_key", name="uq_subscription_mark_user_key"),
     )
 
 
@@ -958,7 +997,7 @@ class BunqAccountLink(Base):
 
 
 class AgreementItem(Base):
-    """Een post in de afspraken (ACT-62): gezamenlijk (telt als bijdrage) of privé (eigen vaste post)."""
+    """Een post in de afspraken (ACT-64): gezamenlijk (telt als bijdrage) of privé (eigen vaste post)."""
     __tablename__ = "agreement_items"
 
     id = Column(Integer, primary_key=True)
@@ -976,7 +1015,7 @@ class AgreementItem(Base):
 
 
 class PersonPeriod(Base):
-    """Inkomen en afspraken van één persoon vanaf een ingangsmaand, tot de volgende periode (ACT-62)."""
+    """Inkomen en afspraken van één persoon vanaf een ingangsmaand, tot de volgende periode (ACT-64)."""
     __tablename__ = "person_periods"
 
     id = Column(Integer, primary_key=True)
@@ -999,7 +1038,7 @@ class PersonPeriod(Base):
 
 
 class AgreementAmount(Base):
-    """Het maandbedrag van één post binnen één periode (ACT-62)."""
+    """Het maandbedrag van één post binnen één periode (ACT-64)."""
     __tablename__ = "agreement_amounts"
 
     id = Column(Integer, primary_key=True)
@@ -1016,7 +1055,7 @@ class AgreementAmount(Base):
 
 
 class IncomeExtra(Base):
-    """Eenmalig bedrag voor één persoon in één maand, positief of negatief (ACT-62)."""
+    """Eenmalig bedrag voor één persoon in één maand, positief of negatief (ACT-64)."""
     __tablename__ = "income_extras"
 
     id = Column(Integer, primary_key=True)

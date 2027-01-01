@@ -22,7 +22,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 from app.auth import COOKIE_NAME, LoginRequired, get_current_user
-from app.routers import agreements, auth, transactions, accounts, categories, rules, budgets, recurring, dashboard, savings, analytics, portfolio, networth, settings, admin, banking, bunq, inbox, persons, mortgage, info
+from app.routers import agreements, auth, transactions, accounts, categories, rules, budgets, recurring, subscriptions, dashboard, savings, analytics, portfolio, networth, settings, admin, banking, bunq, inbox, persons, mortgage, info, api
 from app.scheduler import scheduler as background_scheduler, start_scheduler
 
 from app.config import (
@@ -165,6 +165,7 @@ app.include_router(categories.router)
 app.include_router(rules.router)
 app.include_router(budgets.router)
 app.include_router(recurring.router)
+app.include_router(subscriptions.router)
 app.include_router(savings.router)
 app.include_router(analytics.router)
 app.include_router(portfolio.router)
@@ -178,6 +179,7 @@ app.include_router(bunq.router)
 app.include_router(inbox.router)
 app.include_router(mortgage.router)
 app.include_router(info.router)
+app.include_router(api.router)
 
 
 @app.exception_handler(LoginRequired)

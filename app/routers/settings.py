@@ -5,11 +5,14 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, Request, Form, UploadFile, File
 from fastapi.responses import RedirectResponse, StreamingResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 import io
 
 from app.database import get_db
-from app.models import Account, Budget, Category, RecurringTransaction, Rule, Transaction, User
+from app.api_keys import MAX_KEYS_PER_USER, create_api_key
+from app.config import APP_URL
+from app.models import Account, ApiKey, Budget, Category, RecurringTransaction, Rule, Transaction, User
+from app.ownership import get_owned_or_404
 from app.budget_scope import category_group_id, find_budget, put_budget
 from app.auth import (
     COOKIE_NAME, allowed_start_pages, hash_password, require_login, revoke_sessions, verify_password,
@@ -404,10 +407,14 @@ async def import_confirm(
 def _settings_ctx(request: Request, user: User, **extra) -> dict:
     """Basiscontext voor auth/settings.html (zodat elke render alle vaste
     opties ontvangt zoals de startpagina-dropdown)."""
+    db = object_session(user)
     ctx = {
         "request": request,
         "user": user,
         "start_page_options": allowed_start_pages(user),
+        "api_keys": db.query(ApiKey).filter(ApiKey.user_id == user.id).order_by(ApiKey.created_at, ApiKey.id).all(),
+        "api_keys_max": MAX_KEYS_PER_USER,
+        "api_status_url": f"{APP_URL.rstrip('/')}/api/v1/status",
     }
     ctx.update(extra)
     return ctx
@@ -673,3 +680,45 @@ def delete_all_transactions(
         "auth/settings.html",
         _settings_ctx(request, user, success=f"{deleted} transactie(s) verwijderd."),
     )
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# API-sleutels voor koppelingen (ACT-63)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@router.post("/api-keys")
+def create_api_key_route(
+    request: Request,
+    name: str = Form(""),
+    include_amounts: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Maak een sleutel en toon hem één keer; daarna staat alleen de hash in de database."""
+    user = require_login(request, db)
+    name = name.strip()[:100]
+    count = db.query(ApiKey).filter(ApiKey.user_id == user.id).count()
+    error = None
+    if not name:
+        error = "Geef de sleutel een naam, bijvoorbeeld de app die hem gaat gebruiken."
+    elif count >= MAX_KEYS_PER_USER:
+        error = f"Je hebt al {MAX_KEYS_PER_USER} sleutels. Trek er eerst een in."
+    if error:
+        return templates.TemplateResponse(
+            request, "auth/settings.html", _settings_ctx(request, user, api_key_error=error), status_code=400,
+        )
+    _, raw = create_api_key(db, user.id, name, include_amounts == "1")
+    db.commit()
+    return templates.TemplateResponse(
+        request, "auth/settings.html", _settings_ctx(request, user, new_api_key=raw, new_api_key_name=name),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.post("/api-keys/{key_id}/revoke")
+def revoke_api_key(key_id: int, request: Request, db: Session = Depends(get_db)):
+    """Trek een sleutel in: hij werkt meteen niet meer."""
+    user = require_login(request, db)
+    key = get_owned_or_404(db, ApiKey, key_id, user.id)
+    db.delete(key)
+    db.commit()
+    return RedirectResponse("/settings?api_key=revoked#api-keys", status_code=303)

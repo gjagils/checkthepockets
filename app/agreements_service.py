@@ -1,4 +1,4 @@
-"""Afspraken en inkomstenprognose per persoon (ACT-62).
+"""Afspraken en inkomstenprognose per persoon (ACT-64).
 
 Een periode (`PersonPeriod`) geldt vanaf haar ingangsmaand tot de volgende periode van dezelfde
 persoon. Het overzicht en de maandprognose gebruiken dezelfde "geldig in maand M"-opzoeking.

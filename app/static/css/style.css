@@ -818,6 +818,46 @@ tfoot td { background: var(--surface-2); border-top: 1px solid var(--border); fo
     font-family: var(--font-heading);
 }
 
+/* ===== Abonnementen (ACT-62) ===== */
+.sub-intro { margin-bottom: 1rem; }
+.sub-list { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1.25rem; }
+.sub-card { padding: 0.85rem 1rem; margin: 0; scroll-margin-top: 7rem; }
+.sub-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; }
+.sub-name { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
+.sub-cost { text-align: right; margin-left: auto; white-space: nowrap; }
+.sub-amount { font-weight: 700; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.sub-facts { margin: 0.35rem 0 0.6rem; }
+.sub-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; }
+.sub-cancel { flex: 1 1 auto; min-width: 0; }
+.sub-cancel > summary { display: inline-block; cursor: pointer; list-style: none; }
+.sub-cancel > summary::-webkit-details-marker { display: none; }
+.sub-cancel[open] { flex-basis: 100%; }
+.sub-steps { margin: 0.75rem 0 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.9rem; }
+.sub-steps p { margin: 0.2rem 0 0.45rem; }
+.sub-letter {
+    width: 100%; box-sizing: border-box; padding: 0.6rem 0.7rem; font: inherit; font-size: 0.85rem; line-height: 1.45;
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--ctp-radius-sm);
+}
+.sub-letter-actions, .sub-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.4rem; }
+.sub-section { font-size: 1.1rem; margin: 1.5rem 0 0.6rem; display: inline-block; }
+.sub-more { margin-bottom: 0.5rem; }
+.sub-more > summary { cursor: pointer; }
+.sub-tips { margin-bottom: 1.25rem; }
+.sub-tips > summary { cursor: pointer; }
+.sub-tips ul { margin: 0.6rem 0 0; padding-left: 1.2rem; font-size: 0.875rem; display: flex; flex-direction: column; gap: 0.35rem; }
+
+/* ===== API-sleutels (ACT-63) ===== */
+.api-key-form { flex-wrap: wrap; align-items: flex-end; }
+.api-key-name { flex: 1; min-width: 200px; }
+.api-key-check { display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.55rem; cursor: pointer; }
+.api-key-check input { width: auto; margin: 0; }
+.api-key-value {
+    display: block; width: 100%; box-sizing: border-box; margin: 0.5rem 0; padding: 0.45rem 0.6rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--ctp-radius-sm);
+}
+.api-key-example { margin: 0.6rem 0 0; font-size: 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+
 /* ===== Accounts Grid ===== */
 .accounts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; align-items: stretch; }
 .account-card { display: flex; flex-direction: column; }

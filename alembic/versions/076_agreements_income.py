@@ -1,13 +1,13 @@
-"""Afspraken en inkomstenprognose per persoon (ACT-62).
+"""Afspraken en inkomstenprognose per persoon (ACT-64).
 
-Revision ID: 074
-Revises: 073
+Revision ID: 076
+Revises: 075
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "074"
-down_revision = "073"
+revision = "076"
+down_revision = "075"
 branch_labels = None
 depends_on = None
 
