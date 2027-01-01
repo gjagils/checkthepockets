@@ -108,6 +108,8 @@ criteria en overdracht. Neem nooit impliciet alle geplande acties in uitvoering.
 | ACT-61 | P2 | Review | ACT-42 | [Banksync zonder dubbele of weggevallen boekingen](#act-61) |
 | ACT-62 | P2 | Review | — | [Abonnementen herkennen en opzeggen](#act-62) |
 | ACT-63 | P2 | Review | ACT-62 | [Status-API voor koppelingen (Maatje)](#act-63) |
+| ACT-64 | P2 | Review | — | [Afspraken en inkomstenprognose per persoon](#act-64) |
+| ACT-65 | P2 | Gepland | ACT-64 | [Afspraken koppelen aan verwachte boekingen](#act-65) |
 
 ## Beschrijving en acceptatiecriteria
 
@@ -624,6 +626,29 @@ commit `339a4d8`; controleer ze bij het oppakken.
 - **Klaar wanneer:** Templates vergelijken booleans niet meer met `1`; nieuwe code heeft typed modellen; autogenerate blijft leeg na de migratie.
 - **Validatie:** Volledige suite, PostgreSQL-CI met up/down/up, productievalidatie na uitrol.
 
+<a id="act-65"></a>
+
+### ACT-65 — Afspraken koppelen aan verwachte boekingen
+
+- **Aanleiding (gebruiker, 2026-12-11):** de afspraken uit ACT-64 voorspellen welke boekingen er op welke rekening binnenkomen. De gebruiker wil eerst bekijken of dat te koppelen is; nog niet vrijgegeven.
+- **Wat er al ligt:** een verwachte boeking (`RecurringTransaction`) heeft een rekening, bedrag, begin- en einddatum en herkenning op tegenpartij of omschrijving; overboekingen tussen eigen rekeningen worden al aan elkaar gekoppeld (`transfer_service`); rekeningen hebben eigenaren (`account_owners`).
+- **Uit te zoeken vóór de bouw:** welke rekeningen van beide partners in de app staan (een bijdrage vanaf een niet-gekoppelde rekening is alleen als bijschrijving te zien); of meerdere posten met dezelfde omschrijving van dezelfde rekening komen, want de herkenning kijkt niet naar bedrag of doelrekening.
+- **Klaar wanneer:** een post uit een afspraak kan aan een rekening hangen en levert dan een verwachte boeking met het bedrag en de ingangsmaand van de periode; een uitblijvende of afwijkende bijdrage is zichtbaar; een nieuwe periode past de verwachte boeking aan zonder de historie te wijzigen.
+
+<a id="act-64"></a>
+
+### ACT-64 — Afspraken en inkomstenprognose per persoon
+
+- **Aanleiding (gebruiker, 2026-12-11):** de gebruiker houdt in een eigen spreadsheet bij wat beide partners op basis van afspraken bijdragen aan gezamenlijke posten en wat privé overblijft, en welke inkomsten er per maand worden verwacht (inclusief salarisstijgingen en zelfgekozen uitbetalingen van een flexibel budget). Budgetten met werkelijke uitgaven en de spaar- en cryptoprognose zitten al in de app. Verlof-, keuzebudget- en inzetbaarheidsadministratie blijven in de spreadsheet.
+- **Status:** Review — Claude Code, 2026-12-11, branch `codex/act-62-afspraken-inkomen`.
+- **Gedrag — periodes:** per persoon een periode met ingangsmaand: netto inkomen (leidend), optioneel bruto en deeltijdpercentage als onderbouwing, een bedrag buiten de verdeling (bijvoorbeeld een maandelijkse reservering) en per post een bedrag. Een periode geldt tot de volgende van dezelfde persoon. Ingangsmaanden in het verleden zijn toegestaan; een nieuwe periode wordt voorgevuld met de dan geldende waarden.
+- **Gedrag — posten:** de gebruiker beheert zelf de posten. Een post is gezamenlijk (telt mee in "Totaal bijdragen") of privé (vaste eigen post, telt alleen mee in de maandprognose). Een post met bedragen kan niet worden verwijderd, wel op inactief gezet: hij blijft in de historie staan en verdwijnt uit nieuwe periodes.
+- **Gedrag — overzicht:** `/afspraken` toont per ingangsmaand en persoon: netto inkomen, buiten verdeling, de posten, totaal bijdragen, percentage van het inkomen (totaal gedeeld door netto min buiten verdeling) en privé restant (netto min buiten verdeling min totaal). Een persoon zonder eigen wijziging in een maand toont de dan geldende waarden.
+- **Gedrag — maandprognose:** per persoon en jaar twaalf maanden: netto inkomen, eenmalige bedragen (positief of negatief, met omschrijving), bijdragen, privé posten en wat overblijft, met jaartotalen.
+- **Schema:** migratie 076 met `agreement_items`, `person_periods`, `agreement_amounts` en `income_extras`; alles verdwijnt mee met de persoon of de gebruiker (`ondelete=CASCADE`). De salaris- en bijdragevelden van de hypotheekmodule blijven ongemoeid.
+- **Beperkingen:** de historie uit de spreadsheet wordt niet ingeladen; inkomensgegevens horen niet in Git, dus de gebruiker voert de periodes in via de pagina. Netto wordt niet uit bruto berekend. Geen koppeling met rekeningen of verwachte boekingen (ACT-65). De instellingen-export (`/settings/export`) bevat categorieën en regels en neemt de afspraken niet mee, net als personen en spaarplannen. Bruto en deeltijdpercentage zijn zichtbaar in het overzicht; een verhogingspercentage wordt niet apart vastgelegd maar volgt uit opeenvolgende periodes.
+- **Klaar wanneer:** twee personen met elk meerdere periodes geven het overzicht met de juiste totalen, percentages en restanten; een bedrag buiten de verdeling verlaagt de grondslag; een eenmalig bedrag, positief of negatief, verschijnt in de juiste maand; een periode, post of eenmalig bedrag van een andere gebruiker geeft 404; ongeldige invoer geeft een redirect met foutmelding en geen 500; een persoon met periodes kan worden verwijderd.
+- **Validatie:** `tests/test_agreements.py`, volledige suite, PostgreSQL-CI voor migratie 076. Productie: pagina openen na uitrol en een eerste periode invoeren.
 <a id="act-62"></a>
 
 ### ACT-62 — Abonnementen herkennen en opzeggen
@@ -757,6 +782,10 @@ Gemerged en gedeployed: ACT-36 [#221](https://github.com/gjagils/checkthepockets
 | 2026-09-23 | Gebruiker vraagt alle openstaande acties af te werken; ACT-22 en ACT-23 naar Gereed | Uitvoering blijft één actie tegelijk met budgetcontrole; ACT-08-rotatie, ACT-15-restoreproef en ACT-25-accountonderzoek vragen toegang of handelingen van de gebruiker |
 | 2026-10-14 | Review-acties vrijgegeven: fase 1 (ACT-32 t/m 35) met doorlopende mergetoestemming zodra CI groen is; fase 2 (ACT-36 t/m 40) vrijgegeven | Fase 3 en 4 (structuur, front-end) per PR of per fase opnieuw vragen. Statusregistratie na merge gebundeld in een docs-PR per fase |
 | 2026-12-10 | Enable Banking: pending boekingen worden pas geïmporteerd als de bank ze geboekt heeft (ACT-61) | Datum en tekst van een pending boeking kunnen nog wijzigen en gaven dubbelen; gevolg is dat een betaling later zichtbaar wordt |
+| 2026-12-11 | Afspraken (ACT-64): de historie vanaf 2022 komt in de app; van beide partners worden inkomen en bijdragen vastgelegd | Keuze van de gebruiker; de historie wordt via de pagina ingevoerd, niet uit Git geladen |
+| 2026-12-11 | Inkomstenprognose (ACT-64): bruto en deeltijdpercentage als onderbouwing, het zelf ingevulde netto bedrag is leidend | Netto is niet betrouwbaar uit bruto af te leiden |
+| 2026-12-11 | Koppeling van afspraken aan rekeningen is een eigen actie (ACT-65), eerst uitzoeken | Gebruiker wil eerst zien of koppelen kan; hangt af van welke rekeningen in de app staan |
+| 2026-12-11 | Verlofdagen, keuzebudget en inzetbaarheidsbudget worden niet in de app opgenomen | Keuze van de gebruiker; blijven in de eigen spreadsheet |
 
 ## Uitvoeringslog
 
@@ -815,3 +844,5 @@ Voeg per afgeronde actie of overdracht een regel toe. Git bevat de volledige his
 | 2026-12-11 | ACT-61 | Gemerged ([PR #278](https://github.com/gjagils/checkthepockets/pull/278), `5946b14`), PR-CI groen (tests op Python 3.12 en `postgres-migrations` met migratie 073), deploy-run geslaagd; containerstart en log van de eerste nachtelijke sync in productie nog niet nagelezen | Claude Code |
 | 2026-12-31 | ACT-62 | Abonnementen herkennen uit transacties en opzeggen voorbereiden (`/subscriptions`), migratie 074; status Review | Claude Code; budget bij start: usage-weergave niet beschikbaar in deze cloudsessie, gestart op directe opdracht van de gebruiker; Python 3.12 uit de locks: 765 passed, 10 skipped (nulmeting 737); ruff schoon; lokaal PostgreSQL 16: `alembic upgrade head`, `check_postgres_schema.py` en `tests/test_migrations_postgres.py` geslaagd; schermcontrole met voorbeelddata; branch `claude/act-62-abonnementen`; geen PR geopend, PR-CI nog niet gedraaid |
 | 2026-12-31 | ACT-63 | Alleen-lezen status-API `GET /api/v1/status` met API-sleutels (Instellingen › Koppelingen), migratie 075, `docs/API.md`; status Review | Claude Code; budget bij start: usage-weergave niet beschikbaar in deze cloudsessie, gestart op directe opdracht van de gebruiker; Python 3.12 uit de locks: 785 passed, 10 skipped; ruff schoon; lokaal PostgreSQL 16 op een leeg schema: `alembic upgrade head` tot 075, `check_postgres_schema.py` (42 tabellen) en `tests/test_migrations_postgres.py` met `tests/test_scheduler_lock_postgres.py` geslaagd; schermcontrole van de kaart en een aanroep met sleutel tegen een lokale server met voorbeelddata (zonder plan en budget, dus oordeel `unknown`; de gevulde situatie alleen in tests); branch `claude/act-63-status-api` bovenop `claude/act-62-abonnementen`; geen PR geopend, PR-CI nog niet gedraaid; Maatje-kant niet gebouwd |
+| 2026-12-11 | ACT-64 | Pagina `/afspraken` (menu Budgetten): periodes per persoon met netto inkomen, bedrag buiten verdeling en bedragen per post; overzicht per ingangsmaand; maandprognose met eenmalige bedragen; migratie 076; status Review. ACT-65 (koppeling aan verwachte boekingen) als Gepland toegevoegd | Claude Code; budget bij start (usage-weergave app, 2026-12-11): 5-uurslimiet 5% gebruikt, week 29%, week Fable 50%; 756 passed, 10 skipped (Python 3.12.15 uit `requirements-dev.txt`; de 10 overgeslagen tests zijn o.a. de PostgreSQL-migratietests), ruff schoon; pagina lokaal bekeken met verzonnen gegevens; migratie 076 lokaal niet gedraaid (geen PostgreSQL), wel door de CI-job `postgres-migrations` |
+| 2027-01-01 | ACT-64 | Hernummerd bij het mergen van `main`: de afspraken heetten op de branch ACT-62/ACT-63 en migratie 074, maar `main` gebruikt die nummers inmiddels voor abonnementen en de status-API. Nu ACT-64 (afspraken), ACT-65 (koppeling) en migratie 076 (volgt op 075); de branchnaam `codex/act-62-afspraken-inkomen` en de eerdere commits houden het oude nummer | Claude Code; [PR #279](https://github.com/gjagils/checkthepockets/pull/279) |

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Periode - Afspraken - Check Your Pockets{% endblock %}
+{% block content %}
+{% macro field(value) %}{% if value is not none %}{{ value|euro }}{% endif %}{% endmacro %}
+<div class="page-header">
+    <div>
+        <h1>{% if existing %}Periode bewerken{% else %}Nieuwe periode{% endif %}</h1>
+        <p class="muted">{{ person.name }} — geldt vanaf de ingangsmaand tot de volgende periode van {{ person.name }}.</p>
+    </div>
+    <a class="btn btn-sm" href="/afspraken">Terug naar afspraken</a>
+</div>
+
+{% if error %}
+<div class="alert alert-danger u-mb-1">{{ error }}</div>
+{% endif %}
+
+<div class="card u-mb-15" style="max-width:640px;">
+    <form method="get" action="/afspraken/periode" class="u-mb-1" style="display:flex; gap:.5rem; flex-wrap:wrap; align-items:center;">
+        <select name="person_id" class="budget-input" style="width:auto; text-align:left;" aria-label="Persoon">
+            {% for item in persons %}<option value="{{ item.id }}" {% if item.id == person.id %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+        </select>
+        <input type="month" name="start" value="{{ start }}" required class="budget-input" style="width:auto; text-align:left;" aria-label="Ingangsmaand">
+        <button type="submit" class="btn btn-sm">Andere persoon of maand</button>
+    </form>
+    {% if not existing and summary %}
+    <p class="muted u-mb-1">Voorgevuld met de periode die in deze maand geldt. Pas aan wat verandert.</p>
+    {% endif %}
+
+    <form method="post" action="/afspraken/periode">
+        <input type="hidden" name="person_id" value="{{ person.id }}">
+        <input type="hidden" name="start" value="{{ start }}">
+        <table>
+            <tbody>
+                <tr>
+                    <td><label for="net_amount">Netto inkomen per maand</label></td>
+                    <td class="text-right"><input id="net_amount" type="text" name="net_amount" inputmode="decimal" value="{{ field(summary.net if summary else none) }}" class="budget-input" style="width:160px;"></td>
+                </tr>
+                <tr>
+                    <td><label for="gross_amount">Bruto per maand</label> <span class="muted">(onderbouwing, optioneel)</span></td>
+                    <td class="text-right"><input id="gross_amount" type="text" name="gross_amount" inputmode="decimal" value="{{ field(summary.gross if summary else none) }}" class="budget-input" style="width:160px;"></td>
+                </tr>
+                <tr>
+                    <td><label for="parttime_pct">Deeltijdpercentage</label> <span class="muted">(optioneel)</span></td>
+                    <td class="text-right"><input id="parttime_pct" type="text" name="parttime_pct" inputmode="decimal" value="{{ field(summary.parttime if summary else none) }}" class="budget-input" style="width:160px;"></td>
+                </tr>
+                <tr>
+                    <td><label for="excluded_amount">Buiten de verdeling</label> <span class="muted">(bijv. een maandelijkse reservering; verlaagt de grondslag)</span></td>
+                    <td class="text-right"><input id="excluded_amount" type="text" name="excluded_amount" inputmode="decimal" value="{{ field(summary.excluded if summary and summary.excluded else none) }}" class="budget-input" style="width:160px;"></td>
+                </tr>
+                {% for item in items %}
+                <tr>
+                    <td><label for="amount_{{ item.id }}">{{ item.name }}</label>{% if item.is_private %} <span class="muted">(privé)</span>{% endif %}{% if not item.is_active %} <span class="muted">(inactief)</span>{% endif %}</td>
+                    <td class="text-right"><input id="amount_{{ item.id }}" type="text" name="amount_{{ item.id }}" inputmode="decimal" value="{{ field(amounts.get(item.id)) }}" class="budget-input" style="width:160px;"></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% if not items %}
+        <p class="muted">Er zijn nog geen posten. Voeg ze toe op de <a href="/afspraken">afsprakenpagina</a>; je kunt deze periode daarna aanvullen.</p>
+        {% endif %}
+        <div style="margin-top:1rem; display:flex; gap:.5rem;">
+            <button type="submit" class="btn btn-primary">Opslaan</button>
+            <a class="btn" href="/afspraken">Annuleren</a>
+        </div>
+    </form>
+</div>
+
+{% if existing %}
+<form method="post" action="/afspraken/periode/{{ existing.id }}/delete"
+      onsubmit='return confirm({{ ("Deze periode van " ~ person.name ~ " verwijderen? De vorige periode loopt dan door.")|tojson }});'>
+    <button type="submit" class="btn btn-sm btn-danger">Periode verwijderen</button>
+</form>
+{% endif %}
+{% endblock %}
